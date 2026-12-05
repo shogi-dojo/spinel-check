@@ -1,0 +1,72 @@
+# spinel-check
+
+GitHub Action that installs a [Spinel](https://github.com/matz/spinel) release (cached per OS, architecture, and tag), adds `spinel` and `spin` to `PATH`, and runs your build/test verification command.
+
+## Usage
+
+### Public repository (gem or CLI)
+
+```yaml
+name: Spinel
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1" # catch new Spinel releases weekly
+  workflow_dispatch:
+
+jobs:
+  spinel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shogi-dojo/spinel-check@main
+```
+
+Customize the verification command or pin a specific Spinel release:
+
+```yaml
+      - id: spinel
+        uses: shogi-dojo/spinel-check@main
+        with:
+          spinel-version: "2026.11.29"
+          command: "rake build_native spin_test"
+```
+
+Set `command: ""` to only install Spinel and put `spinel` / `spin` on `PATH` for subsequent steps.
+
+### Private repository
+
+Because `shogi-dojo/spinel-check` is a public action and `matz/spinel` releases are public, private repositories can use `shogi-dojo/spinel-check@main` directly with the default `GITHUB_TOKEN` — no personal access token or extra repository settings are required.
+
+```yaml
+      - uses: actions/checkout@v4
+      - uses: shogi-dojo/spinel-check@main
+        with:
+          command: "spin build && spin test"
+```
+
+## Inputs
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `spinel-version` | `latest` | `matz/spinel` release tag (e.g. `2026.11.29`) or `latest`. |
+| `command` | `spin build && spin test` | Shell command to run after installing Spinel. Empty string installs only. |
+| `working-directory` | `.` | Directory in which `command` runs. |
+| `token` | `${{ github.token }}` | Token used for `gh api repos/matz/spinel/releases/latest`. |
+
+## Outputs
+
+| Output | Description |
+| --- | --- |
+| `spinel-version` | Resolved `matz/spinel` release tag. |
+
+## README badge
+
+Add a Shields.io workflow status badge to your gem's `README.md` (replace `<OWNER>`, `<REPO>`, and `spinel.yml` with your workflow filename):
+
+```markdown
+[![Spinel-compatible](https://img.shields.io/github/actions/workflow/status/<OWNER>/<REPO>/spinel.yml?branch=main&label=Spinel-compatible)](https://github.com/<OWNER>/<REPO>/actions/workflows/spinel.yml)
+```
