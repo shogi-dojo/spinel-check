@@ -1,0 +1,35 @@
+name: Self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run spinel-check on fixture app
+        id: spinel
+        uses: ./
+        with:
+          working-directory: test/fixture
+
+      - name: Verify outputs and PATH
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${{ steps.spinel.outputs.spinel-version }}"
+          echo "Verified Spinel ${{ steps.spinel.outputs.spinel-version }}"
+          command -v spinel
+          command -v spin
+          ./test/fixture/build/bin/fixture

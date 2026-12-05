@@ -1,0 +1,1 @@
+puts "spinel-check ok"
