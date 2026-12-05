@@ -1,0 +1,130 @@
+name: "Spinel Check"
+description: "Install a matz/spinel release (cached), put spinel and spin on PATH, and run a verification command."
+
+branding:
+  icon: "check-circle"
+  color: "red"
+
+inputs:
+  spinel-version:
+    description: "Spinel release tag to install (e.g. 2026.11.29). Defaults to the latest matz/spinel release."
+    required: false
+    default: "latest"
+  command:
+    description: "Shell command to run after installing Spinel. Set to an empty string to only install Spinel."
+    required: false
+    default: "spin build && spin test"
+  working-directory:
+    description: "Working directory in which to run command."
+    required: false
+    default: "."
+  token:
+    description: "GitHub token used to query matz/spinel releases."
+    required: false
+    default: "${{ github.token }}"
+
+outputs:
+  spinel-version:
+    description: "Resolved matz/spinel release tag."
+    value: ${{ steps.resolve.outputs.version }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Resolve Spinel release tag
+      id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_VERSION: ${{ inputs.spinel-version }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${INPUT_VERSION}" || "${INPUT_VERSION}" == "latest" ]]; then
+          TAG="$(gh api repos/matz/spinel/releases/latest --jq .tag_name)"
+        else
+          TAG="${INPUT_VERSION}"
+        fi
+        if [[ -z "${TAG}" || ! "${TAG}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+          echo "::error::Invalid Spinel release tag: '${TAG}'"
+          exit 1
+        fi
+        echo "version=${TAG}" >> "${GITHUB_OUTPUT}"
+        echo "Resolved Spinel version: ${TAG}"
+
+    - name: Restore cached Spinel toolchain
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/spinel/${{ steps.resolve.outputs.version }}
+        key: spinel-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.version }}
+
+    - name: Download and build Spinel
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SPINEL_TAG: ${{ steps.resolve.outputs.version }}
+      run: |
+        set -euo pipefail
+        INSTALL_DIR="${HOME}/.cache/spinel/${SPINEL_TAG}"
+        TMP_DIR="$(mktemp -d)"
+        trap 'rm -rf "${TMP_DIR}"' EXIT
+
+        TARBALL="${TMP_DIR}/spinel-${SPINEL_TAG}.tar.xz"
+        URL="https://github.com/matz/spinel/releases/download/${SPINEL_TAG}/spinel-${SPINEL_TAG}.tar.xz"
+        echo "Downloading ${URL}"
+        curl -fsSL --retry 3 --retry-delay 2 -o "${TARBALL}" "${URL}"
+
+        SRC_DIR="${TMP_DIR}/src"
+        mkdir -p "${SRC_DIR}"
+        tar -xJf "${TARBALL}" --strip-components=1 -C "${SRC_DIR}"
+
+        JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
+        make -C "${SRC_DIR}" -j"${JOBS}"
+        make -C "${SRC_DIR}" install PREFIX="${INSTALL_DIR}"
+
+    - name: Add Spinel to PATH
+      shell: bash
+      env:
+        SPINEL_TAG: ${{ steps.resolve.outputs.version }}
+      run: |
+        set -euo pipefail
+        BIN_DIR="${HOME}/.cache/spinel/${SPINEL_TAG}/bin"
+        if [[ ! -x "${BIN_DIR}/spinel" || ! -x "${BIN_DIR}/spin" ]]; then
+          echo "::error::Expected spinel and spin executables in ${BIN_DIR}"
+          exit 1
+        fi
+        echo "${BIN_DIR}" >> "${GITHUB_PATH}"
+
+    - name: Run Spinel verification command
+      id: check
+      if: inputs.command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        ${{ inputs.command }}
+
+    - name: Write job summary
+      if: always()
+      shell: bash
+      env:
+        SPINEL_TAG: ${{ steps.resolve.outputs.version }}
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        CHECK_CMD: ${{ inputs.command }}
+        CHECK_OUTCOME: ${{ steps.check.outcome }}
+      run: |
+        set -euo pipefail
+        {
+          echo "### Spinel Check"
+          echo ""
+          echo "| Field | Value |"
+          echo "| --- | --- |"
+          echo "| Spinel release | \`${SPINEL_TAG}\` |"
+          echo "| Cache | \`${CACHE_HIT:-false}\` |"
+          if [[ -n "${CHECK_CMD}" ]]; then
+            echo "| Command | \`${CHECK_CMD}\` |"
+            echo "| Result | \`${CHECK_OUTCOME:-skipped}\` |"
+          else
+            echo "| Command | _(install only)_ |"
+          fi
+        } >> "${GITHUB_STEP_SUMMARY}"
