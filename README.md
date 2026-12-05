@@ -21,7 +21,7 @@ jobs:
   spinel:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shogi-dojo/spinel-check@main
 ```
 
@@ -42,7 +42,7 @@ Set `command: ""` to only install Spinel and put `spinel` / `spin` on `PATH` for
 Because `shogi-dojo/spinel-check` is a public action and `matz/spinel` releases are public, private repositories can use `shogi-dojo/spinel-check@main` directly with the default `GITHUB_TOKEN` — no personal access token or extra repository settings are required.
 
 ```yaml
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shogi-dojo/spinel-check@main
         with:
           command: "spin build && spin test"

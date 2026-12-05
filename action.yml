@@ -53,7 +53,7 @@ runs:
 
     - name: Restore cached Spinel toolchain
       id: cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/spinel/${{ steps.resolve.outputs.version }}
         key: spinel-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.version }}
